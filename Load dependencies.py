@@ -3,6 +3,8 @@
 # data
 import numpy as np
 import pandas as pd
+import os
+import webbrowser
 
 # machine learning
 import keras
@@ -93,6 +95,7 @@ print(answer)
 print("\n=== Pair plot ===")
 fig = px.scatter_matrix(training_df, dimensions=["FARE", "TRIP_MILES", "TRIP_SECONDS"])
 fig.write_html("pair_plot.html")
+webbrowser.open("file://" + os.path.abspath("pair_plot.html"))
 
 print("pair_plot.html 파일로 저장 완료")
 # explorer.exe . (현재 폴더 열기)로 pair_plot 확인
@@ -182,15 +185,32 @@ import matplotlib.pyplot as plt
 import plotly.graph_objects as go
 
 
-def save_experiment_metrics_html(experiment, metrics, out_path):
-  """plot_experiment_metrics(matplotlib)이 그린 그림을 캡처해 html로 저장."""
-  ml_edu.results.plot_experiment_metrics(experiment, metrics)
+def _open_in_browser(out_path):
+  """터미널에서 바로 확인할 수 있도록 저장된 html을 기본 브라우저로 연다."""
+  webbrowser.open("file://" + os.path.abspath(out_path))
+
+
+def _save_current_matplotlib_fig_html(out_path):
+  """현재 matplotlib figure를 캡처해 html로 저장."""
   buf = io.BytesIO()
   plt.gcf().savefig(buf, format="png")
   plt.close(plt.gcf())
   encoded = base64.b64encode(buf.getvalue()).decode("ascii")
   with open(out_path, "w") as f:
     f.write(f'<html><body><img src="data:image/png;base64,{encoded}"></body></html>')
+  _open_in_browser(out_path)
+
+
+def save_experiment_metrics_html(experiment, metrics, out_path):
+  """plot_experiment_metrics(matplotlib)이 그린 그림을 캡처해 html로 저장."""
+  ml_edu.results.plot_experiment_metrics(experiment, metrics)
+  _save_current_matplotlib_fig_html(out_path)
+
+
+def save_compare_experiment_html(experiments, metrics_of_interest, test_dataset, test_labels, out_path):
+  """compare_experiment(matplotlib)이 그린 그림을 캡처해 html로 저장."""
+  ml_edu.results.compare_experiment(experiments, metrics_of_interest, test_dataset, test_labels)
+  _save_current_matplotlib_fig_html(out_path)
 
 
 def save_model_predictions_html(experiment, dataset, label_name, out_path):
@@ -201,6 +221,7 @@ def save_model_predictions_html(experiment, dataset, label_name, out_path):
   ml_edu.results.plot_model_predictions(experiment, dataset, label_name)
   go.Figure.show = original_show
   captured["fig"].write_html(out_path, auto_open=False)
+  _open_in_browser(out_path)
 
 
 save_experiment_metrics_html(experiment_1, ['rmse'], "experiment_1_rmse.html")
@@ -285,5 +306,134 @@ Increasing the batch size makes each epoch run faster, but as with the smaller
 learning rate, the model does not converge with just 20 epochs. If you have
 time, try increasing the number of epochs and eventually you should see the
 model converge.
+'''
+print(answer)
+
+# 학습하는 Feature 2개로 늘리기
+#@title Code - Experiment 3
+
+# The following variables are the hyperparameters.
+settings_3 = ml_edu.experiment.ExperimentSettings(
+    learning_rate = 0.001,
+    number_epochs = 20,
+    batch_size = 50,
+    input_features = ['TRIP_MILES', 'TRIP_MINUTES']
+)
+
+training_df['TRIP_MINUTES'] = training_df['TRIP_SECONDS']/60
+
+metrics = [keras.metrics.RootMeanSquaredError(name='rmse')]
+
+model_3 = create_model(settings_3, metrics)
+
+experiment_3 = train_model('two_features', model_3, training_df, 'FARE', settings_3)
+
+save_experiment_metrics_html(experiment_3, ['rmse'], "experiment_3_rmse.html")
+save_model_predictions_html(experiment_3, training_df, 'FARE', "experiment_3_predictions.html")
+
+print("Saved experiment 3 plots.")
+
+#@title Double-click to view answers for training with two features
+
+# Does the model with two features produce better results than one using a
+# single feature?
+# -----------------------------------------------------------------------------
+answer = '''
+To answer this question for your specific training runs, compare the RMSE for
+each model. For example, if the RMSE for the model trained with one feature was
+3.7457 and the RMSE for the model with two features is 3.4787, that means that
+on average the model with two features makes predictions that are about $0.27
+closer to the observed fare.
+
+'''
+print(answer)
+
+# Does it make a difference if you use TRIP_SECONDS instead of TRIP_MINUTES?
+# -----------------------------------------------------------------------------
+answer = '''
+When training a model with more than one feature, it is important that all
+numeric values are roughly on the same scale. In this case, TRIP_SECONDS and
+TRIP_MILES do not meet this criteria. The mean value for TRIP_MILES is 8.3 and
+the mean for TRIP_SECONDS is 1,320; that is two orders of magnitude difference.
+In contrast, the mean for TRIP_MINUTES is 22, which is more similar to the scale
+of TRIP_MILES (8.3) than TRIP_SECONDS (1,320). Of course, this is not the
+only way to scale values before training, but you will learn about that in
+another module.
+'''
+print(answer)
+
+# How well do you think the model comes to the ground truth fare calculation for
+# Chicago taxi trips?
+# -----------------------------------------------------------------------------
+answer = '''
+In reality, Chicago taxi cabs use a documented formula to determine cab fares.
+For a single passenger paying cash, the fare is calculated like this:
+
+FARE = 2.25 * TRIP_MILES + 0.12 * TRIP_MINUTES + 3.25
+
+Typically with machine learning problems you would not know the 'correct'
+formula, but in this case you can use this knowledge to evaluate your model.
+Take a look at your model output (the weights and bias) and determine how
+well it matches the ground truth fare calculation. You should find that the
+model is roughly close to this formula.
+'''
+print(answer)
+
+save_compare_experiment_html(
+    [experiment_1, experiment_3], ['rmse'], training_df, training_df['FARE'].values,
+    "compare_experiment_1_3.html")
+
+print("Saved compare_experiment plot.")
+
+# 모델을 사용하여 예측하기, 원래는 사용하지 않은 예시에 대해서 예측해야하는데 여기선 그냥 썼던 거 씀
+
+#@title Code - Define functions to make predictions
+def format_currency(x):
+  return "${:.2f}".format(x)
+
+def build_batch(df, batch_size):
+  batch = df.sample(n=batch_size).copy()
+  batch.set_index(np.arange(batch_size), inplace=True)
+  return batch
+
+def predict_fare(model, df, features, label, batch_size=50):
+  batch = build_batch(df, batch_size)
+  predicted_values = model.predict_on_batch(x={name: batch[name].values for name in features})
+
+  data = {"PREDICTED_FARE": [], "OBSERVED_FARE": [], "L1_LOSS": [],
+          features[0]: [], features[1]: []}
+  for i in range(batch_size):
+    predicted = predicted_values[i][0]
+    observed = batch.at[i, label]
+    data["PREDICTED_FARE"].append(format_currency(predicted))
+    data["OBSERVED_FARE"].append(format_currency(observed))
+    data["L1_LOSS"].append(format_currency(abs(observed - predicted)))
+    data[features[0]].append(batch.at[i, features[0]])
+    data[features[1]].append("{:.2f}".format(batch.at[i, features[1]]))
+
+  output_df = pd.DataFrame(data)
+  return output_df
+
+def show_predictions(output):
+  header = "-" * 80
+  banner = header + "\n" + "|" + "PREDICTIONS".center(78) + "|" + "\n" + header
+  print(banner)
+  print(output)
+  return
+
+#@title Code - Make predictions
+
+output = predict_fare(experiment_3.model, training_df, experiment_3.settings.input_features, 'FARE')
+show_predictions(output)
+
+#@title Double-click to view answers for validate model
+
+# How close is the predicted value to the label value?
+# -----------------------------------------------------------------------------
+answer = '''
+Based on a random sampling of examples, the model seems to do pretty well
+predicting the fare for a taxi ride. Most of the predicted values do not vary
+significantly from the observed value. You should be able to see this by looking
+at the column L1_LOSS = |observed - predicted|.
 '''
 print(answer)
